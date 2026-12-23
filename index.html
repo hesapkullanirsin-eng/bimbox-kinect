@@ -304,7 +304,7 @@ function puff(p,c){for(let i=0;i<10;i++){const m=new THREE.Mesh(pg,new THREE.Mes
 function say(t){$('msg').textContent=t;msgT=1.2}
 function serve(){ball.p.set(Math.max(-1.2,Math.min(1.2,bodyX*.3))+(Math.random()-.5)*1.2,2.0,-3.7);rally=0;over=false;ret=false;wait=.9;lastHit='o';bnc=0;oppT=1;opp.g.position.x=ball.p.x*.8;launch(Math.max(-1.7,Math.min(1.7,bodyX*.4+(Math.random()*2-1)*1.2)),1.4+Math.random()*1.2,1.15);$('rl').textContent=0}
 
-const armCells=[],pj=[{x:.3,y:.4,hx:.3,hy:.6,tx:.3,ty:.4,ah:.2,sg:-1,t:-9},{x:.7,y:.4,hx:.7,hy:.6,tx:.7,ty:.4,ah:.2,sg:1,t:-9}];let pose=null,poseState=0,lm=null,lmT=0,lastVT=-1,menu=false,holdT=0,bg=null,acc=null,accN=0,cal=0;const raw=new Uint8Array(MW*MH),dirs=[new V(-.5,-1,0).normalize(),new V(.5,-1,0).normalize()];
+const armCells=[],pj=[{x:.3,y:.4,hx:.3,hy:.6,tx:.3,ty:.4,ah:.2,sg:-1,t:-9},{x:.7,y:.4,hx:.7,hy:.6,tx:.7,ty:.4,ah:.2,sg:1,t:-9}];let loc2=false,lm2=null,lm2T=0,nPoses=1,pose=null,poseState=0,lm=null,lmT=0,lastVT=-1,menu=false,holdT=0,bg=null,acc=null,accN=0,cal=0;const raw=new Uint8Array(MW*MH),dirs=[new V(-.5,-1,0).normalize(),new V(.5,-1,0).normalize()];
 let hand=null,handState=0,lastHT=-1,hAlt=0,hpip=[],hT=-9;
 const fT=[RELAX.slice(),RELAX.slice()],fSeen=[-9,-9],dU=[dirs[0].clone(),dirs[1].clone()],dF=[dirs[0].clone(),dirs[1].clone()],hasE=[false,false];
 const qa=[new THREE.Quaternion(),new THREE.Quaternion()],qb=[new THREE.Quaternion(),new THREE.Quaternion()],oqa=[new THREE.Quaternion(),new THREE.Quaternion()],oqb=[new THREE.Quaternion(),new THREE.Quaternion()];
@@ -402,7 +402,8 @@ async function initPose(){
 function poseTrack(dt){
   if(vid.readyState>=2&&vid.currentTime!==lastVT){
     lastVT=vid.currentTime;
-    try{const r=pose.detectForVideo(vid,performance.now()),L=r.landmarks&&r.landmarks[0];wlm=(r.worldLandmarks&&r.worldLandmarks[0])||wlm;
+    try{const r=pose.detectForVideo(vid,performance.now()),Ls=r.landmarks||[],mid=q=>1-(q[11].x+q[12].x)/2,ord=Ls.map((q,i)=>i).sort((i,j)=>mid(Ls[i])-mid(Ls[j])),L=Ls[ord[0]||0];wlm=(r.worldLandmarks&&r.worldLandmarks[ord[0]||0])||wlm;
+      if(ord.length>1){const o=lm2;lm2=Ls[ord[1]].map((p,i)=>{const x=1-p.x,y=p.y,v=p.visibility===undefined?1:p.visibility,q=o&&o[i];return q?{x:q.x+(x-q.x)*.55,y:q.y+(y-q.y)*.55,v}:{x,y,v}});lm2T=now}
       if(L){const o=lm;lm=L.map((p,i)=>{const x=1-p.x,y=p.y,v=p.visibility===undefined?1:p.visibility,q=o&&o[i];return q?{x:q.x+(x-q.x)*.55,y:q.y+(y-q.y)*.55,v}:{x,y,v}});lmT=now}else if(now-lmT>.6)lm=null}catch(e){}
   }
   if(!lm)return;
@@ -429,8 +430,60 @@ function poseTrack(dt){
     }
   });
 }
+const two=()=>nPoses===2&&lm2&&now-lm2T<.6;
+function end2(){if(!loc2)return;loc2=false;if(car2)car2.visible=false;if(!twoP)opp.g.visible=false;size()}
+function start2(){
+  loc2=true;
+  if(sport==='car'){Object.assign(p2c,{x:1.6,d:carD,v:0,a:0,hold:0,bump:0,rank:4});carX=-1.6;car2.visible=true}
+  else opp.g.visible=true;
+  say('2 oyuncu: yan yana! 👥');
+}
+// 2. oyuncu (köpekbalığı): kollar ve gövde kameradaki sağdaki kişiden
+const q2a=[new THREE.Quaternion(),new THREE.Quaternion()],q2b=[new THREE.Quaternion(),new THREE.Quaternion()],hands2=[new V(),new V()],S2=[false,false];
+function p2Body(dt){
+  const L=lm2,a=(vid.videoWidth/vid.videoHeight)||1.33,k=Math.min(1,14*dt),o=opp.g;
+  o.visible=true;o.rotation.y=Math.PI;
+  if(!L||now-lm2T>.6){S2[0]=S2[1]=false;return}
+  const m=(L[11].x+L[12].x)/2;o.position.x+=(Math.max(-4.2,Math.min(4.2,(m-.5)*11))-o.position.x)*Math.min(1,8*dt);o.position.z=0;o.updateMatrixWorld(true);
+  [[12,14,16],[11,13,15]].forEach(([sh,e,w],h)=>{
+    S2[h]=L[sh].v>.3&&L[w].v>.3;
+    const E=L[e].v>.3?L[e]:{x:(L[sh].x+L[w].x)/2,y:(L[sh].y+L[w].y)/2},sg=h?1:-1;
+    const u=S2[h]?new V(-(E.x-L[sh].x)*a,-(E.y-L[sh].y),0).normalize().setZ(.3).normalize():new V(sg*.18,-1,0).normalize();
+    const f=S2[h]?new V(-(L[w].x-E.x)*a,-(L[w].y-E.y),0).normalize().setZ(.4).normalize():new V(sg*.1,-1,.3).normalize();
+    pose2(opp,h,u,f,k,q2a[h],q2b[h]);
+    opp.arms[h].sh.getWorldPosition(hands2[h]);
+    hands2[h].add(_v.set(0,-UA,0).applyQuaternion(q2a[h]).applyQuaternion(o.quaternion)).add(_w.set(0,-FA-PALM,0).applyQuaternion(q2b[h]).applyQuaternion(o.quaternion));
+  });
+}
+// 2. oyuncu (araba): aynı sürüş kodu, durum değiştirilerek
+const p2c={x:1.6,d:0,v:0,a:0,hold:0,bump:0,rank:4};let pass2=false;
+function swapP2(){
+  [carX,p2c.x]=[p2c.x,carX];[carD,p2c.d]=[p2c.d,carD];[carV,p2c.v]=[p2c.v,carV];[carA,p2c.a]=[p2c.a,carA];
+  [carHold,p2c.hold]=[p2c.hold,carHold];[carBump,p2c.bump]=[p2c.bump,carBump];[carRank,p2c.rank]=[p2c.rank,carRank];
+  [lm,lm2]=[lm2,lm];[lmT,lm2T]=[lm2T,lmT];
+}
+function car2Update(dt){
+  const c=carC,t=carT;
+  carUpdate(dt);if(!running)return;
+  const c1=carC,t1=carT;carC=c;carT=t;pass2=true;swapP2();
+  carUpdate(dt);swapP2();pass2=false;carC=c1;carT=t1;score=carRank;
+}
+function car2Render(){
+  const w=cv.clientWidth,h=cv.clientHeight;R.setScissorTest(true);
+  for(let i=0;i<2;i++){
+    if(i)swapP2();
+    carDraw();
+    const self=i?car2:myCar,oth=i?myCar:car2,z=carD-p2c.d;
+    self.visible=true;self.position.set(carX,0,0);self.rotation.y=-carA*.18;self.userData.w.forEach(q=>q.rotation.x=-carD/.32);
+    oth.visible=z<8&&z>-55;oth.position.set(p2c.x+bend(z),0,z);oth.rotation.y=0;
+    R.setViewport(i*w/2,0,w/2,h);R.setScissor(i*w/2,0,w/2,h);cam.aspect=w/2/h;cam.fov=cam.aspect<1?78:55;cam.updateProjectionMatrix();R.render(scene,cam);
+    if(i)swapP2();
+  }
+  R.setScissorTest(false);R.setViewport(0,0,w,h);
+}
 function startMenu(){
   if(running&&menu)return;
+  end2();
   menu=true;holdT=0;
   $('start').classList.add('hide');$('end').classList.add('hide');$('hud').classList.add('hide');
   $('camBtn').classList.remove('hide');$('calBtn').classList.remove('hide');
@@ -450,6 +503,7 @@ function holdStep(dt){
   if(sport==='car')up=handAngle()!==null?1:0;
   holdT=up?Math.min(1,holdT+dt/1.2):Math.max(0,holdT-dt*1.5);
   say(sport==='car'&&!holdT?'İki elinle direksiyonu tut ✋✋':holdT>0?'Başlıyor… '+Math.max(1,Math.ceil((1-holdT)*3)):'Başlamak için ellerini havaya kaldır ✋');
+  if(two())say('2 kişi algılandı · yan yana oynanacak 👥');
   if(holdT>=1){holdT=0;if(twoP&&(sport==='leak'||sport==='pp'))ready();else startGame()}
 }
 $('calBtn').onclick=()=>{if(stream&&running){cal=4.6;bg=null;acc=null;accN=0;motion.fill(0)}};
@@ -554,7 +608,8 @@ function render(dt){
     const w=cv.clientWidth,h=cv.clientHeight;R.setScissorTest(true);
     for(let i=0;i<2;i++){const c=i?cam2:cam,ox=(i?1:-1)*2.5;R.setViewport(i*w/2,0,w/2,h);R.setScissor(i*w/2,0,w/2,h);c.aspect=(w/2)/h;c.fov=c.aspect<1?78:55;c.updateProjectionMatrix();c.position.set(ox,2.9,6.8);c.lookAt(ox,1.7,-1);R.render(scene,c)}
     R.setScissorTest(false);R.setViewport(0,0,w,h);
-  }else R.render(scene,cam);
+  }else if(loc2&&sport==='car')car2Render();
+  else{if(loc2){cam.position.z=cam.aspect<1?13:6.8}R.render(scene,cam)}
   pip.style.display=stream?'':'none';if(vid.videoWidth)pip.style.aspectRatio=vid.videoWidth+'/'+vid.videoHeight;pc.setTransform(2,0,0,2,0,0);pc.clearRect(0,0,160,120);
   if(vid.readyState>=2){pc.save();pc.translate(160,0);pc.scale(-1,1);pc.globalAlpha=.7;pc.drawImage(vid,0,0,160,120);pc.restore();pc.globalAlpha=1}
   
@@ -575,11 +630,14 @@ function render(dt){
 function loop(t){
   if(!running)return;
   const dt=Math.min(.04,(t-last)/1000||0);last=t;now+=dt;
+  const want=!twoP&&!zOn&&!danceOn&&(sport==='car'||sport==='leak')?2:1;
+  if(pose&&want!==nPoses){nPoses=want;lm2=null;pose.setOptions({numPoses:want})}
+  if(!menu&&!loc2&&two()&&(sport==='car'?carC>0:lkCd>0))start2();
   if(zOn){zFrame(dt);requestAnimationFrame(loop);return}
   readMotion();animChars(dt);
   if(poseState===1){say('Vücut takibi yükleniyor… (internet gerekir)')}
   else if(cal>0&&poseState!==2){cal-=dt;if(cal>.6)say('Kameranın önünden çekil… '+Math.ceil(cal-.6));else finishCal()}
-  else{track(dt);if(danceOn)danceStep(dt);else if(menu)holdStep(dt);else(sport==='car'?carUpdate(dt):sport==='run'?runUpdate(dt):sport==='leak'?leakUpdate(dt):twoP&&sport==='pp'?(isHost?ppUpdate(dt):ppGuest(dt)):update(dt))}
+  else{track(dt);if(danceOn)danceStep(dt);else if(menu)holdStep(dt);else(sport==='car'?(loc2?car2Update(dt):carUpdate(dt)):sport==='run'?runUpdate(dt):sport==='leak'?leakUpdate(dt):twoP&&sport==='pp'?(isHost?ppUpdate(dt):ppGuest(dt)):update(dt))}
   if(!running)return;
   if(danceOn)dDraw();
   if(msgT>0){msgT-=dt;if(msgT<=0)$('msg').textContent=''}
@@ -595,6 +653,7 @@ function finish(){
   $('msg').textContent='';$('wheel').style.display='none';$('end').classList.remove('hide');$('hud').classList.add('hide');$('camBtn').classList.add('hide');$('calBtn').classList.add('hide');
 }
 function begin(keep){
+  end2();
   score=0;lives=3;prev=null;cool=0;serve();ballM.visible=false;runReset();$('sc').textContent=0;menu=false;if(!keep){cal=stream?4.6:0;bg=null;acc=null;accN=0;motion.fill(0)}
   $('start').classList.add('hide');$('end').classList.add('hide');$('hud').classList.remove('hide');$('camBtn').classList.remove('hide');$('calBtn').classList.remove('hide');
   running=true;last=performance.now();requestAnimationFrame(loop);
@@ -786,11 +845,12 @@ function leakUpdate(dt){
   sharkAnim(dt);
   if(lkCd>0){lkCd-=dt;say('Delikleri kapat! 🦈');return}
   lkT+=dt;lkSpawn-=dt;
-  if(lkSpawn<=0){if(holes.filter(h=>h.open).length<(twoP?14:9))spawnHole(Math.random()<.22);lkSpawn=Math.max(.9,2.4-lkT*.025)*(.8+Math.random()*.4)*(twoP?.6:1)}
+  if(lkSpawn<=0){if(holes.filter(h=>h.open).length<(twoP||loc2?14:9))spawnHole(Math.random()<.22);lkSpawn=Math.max(.9,2.4-lkT*.025)*(.8+Math.random()*.4)*(twoP||loc2?.6:1)}
   lkBite-=dt;if(lkBite<=0){const k=sharks[Math.floor(Math.random()*sharks.length)];k.bite=true;k.hit=false;lkBite=7+Math.random()*5}
   me.g.updateMatrixWorld(true);
   const ft=me.knees.map(k=>k.localToWorld(new V(0,-.4,0)));
-  const PL=[{H:hands,S:[now-seen[0]<.5,now-seen[1]<.5],F:ft}];if(twoP&&now-rem.t<1)PL.push({H:rem.H,S:rem.S,F:rem.F});
+  const PL=[{H:hands,S:[now-seen[0]<.5,now-seen[1]<.5],F:ft}];
+  if(loc2){p2Body(dt);PL.push({H:hands2,S:S2,F:opp.knees.map(k=>k.localToWorld(new V(0,-.4,0)))})}if(twoP&&now-rem.t<1)PL.push({H:rem.H,S:rem.S,F:rem.F});
   let open=0;
   for(const h of holes){
     if(!h.open)continue;open++;
@@ -879,7 +939,7 @@ const sky=new THREE.Group();carG.add(sky);
   for(let i=0;i<geo.attributes.position.count;i++){c.copy(a).lerp(b,Math.max(0,Math.min(1,geo.attributes.position.getY(i)/28)));col.push(c.r,c.g,c.b)}
   geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));mesh(sky,geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false})).renderOrder=-2;
   const mm=new THREE.MeshBasicMaterial({color:0x6f8fb5,fog:false,depthWrite:false});for(let i=-4;i<=4;i++){const h=5+((i*7+40)%5)*1.4,m=mesh(sky,new THREE.ConeGeometry(h*1.5,h,5),mm,i*7.5,h/2-1.5,-46+Math.abs(i)*1.5);m.renderOrder=-1}}
-const myCar=mkCar(0xffb700),rivals=[0x1663d6,0x7b2fd0,0xd41f2c].map(c=>({m:mkCar(c),x:0,d:0,v:0}));
+const myCar=mkCar(0xffb700),car2=Object.assign(mkCar(0x22c55e),{visible:false}),rivals=[0x1663d6,0x7b2fd0,0xd41f2c].map(c=>({m:mkCar(c),x:0,d:0,v:0}));
 let carX=0,carD=0,carV=0,carT=0,carC=3,carA=0,carRank=4,carBump=0,carHold=0;const keys={};
 addEventListener('keydown',e=>keys[e.key]=true);addEventListener('keyup',e=>keys[e.key]=false);
 const curve=d=>(Math.sin(d/90)*.7+Math.sin(d/37)*.4)*Math.min(1,d/60);
@@ -900,10 +960,10 @@ function carUpdate(dt){
   carV+=(vmax-carV)*Math.min(1,(carV>vmax?2:.7)*dt);carD+=carV*dt;
   carX+=(st*6-curve(carD)*2.2)*Math.min(1,carV/15)*dt;carX=Math.max(-5,Math.min(5,carX));
   let rank=1;
-  for(const r of rivals){r.d+=r.v*dt*Math.min(1,carT/2.5);r.cd-=dt;
+  for(const r of rivals){if(!pass2){r.d+=r.v*dt*Math.min(1,carT/2.5);r.cd-=dt;
     /* itilince yana kayar, sonra yavaşça kendi çizgisine döner */
     r.off+=r.push*dt;r.push*=Math.max(0,1-3*dt);r.off*=Math.max(0,1-.35*dt);
-    r.x+=(Math.sin(carT*.6+r.v*3)*2.3+r.off-r.x)*Math.min(1,3*dt);r.x=Math.max(-3.4,Math.min(3.4,r.x));
+    r.x+=(Math.sin(carT*.6+r.v*3)*2.3+r.off-r.x)*Math.min(1,3*dt);r.x=Math.max(-3.4,Math.min(3.4,r.x))}
     let dz=r.d-carD,dx=r.x-carX;
     if(Math.abs(dz)<2.9&&Math.abs(dx)<1.45){
       const side=dx<0?-1:1,gap=1.45-Math.abs(dx),move=Math.min(gap,7*dt);
@@ -912,10 +972,11 @@ function carUpdate(dt){
         if(carBump>2.2){carBump=0;carV*=.55;say('Çok çarptın, yavaşladın! 💥')}else say('İttirdin! 💪')}
       dz=r.d-carD}
     if(dz>0)rank++}
+  if(loc2&&p2c.d>carD)rank++;
   score=carRank=rank;$('rl').textContent=Math.round(carV*6)+' km/s';
   if(!stream||handAngle()!==null){}else if(carHold<=0)say('İki elinle direksiyonu tut ✋✋');
   carDraw();
-  if(carD>=CL)finish();
+  if(carD>=CL){if(loc2){const win=pass2?2:1;finish();$('fin').textContent=win+'. oyuncu önde bitirdi! 🏆 '+carT.toFixed(1)+' sn';$('best').textContent=''}else finish()}
 }
 function carDraw(){
   const base=Math.floor(carD/SEG),md=(n,m)=>((n%m)+m)%m;
@@ -939,8 +1000,10 @@ const wc=$('wheel'),wg=wc.getContext('2d');
 function drawWheel(){const show=sport==='car'&&running&&!danceOn&&$('start').classList.contains('hide')&&$('end').classList.contains('hide');
   wc.style.display=show?'':'none';if(!show)return;
   const w=wc.clientWidth,h=wc.clientHeight,d=Math.min(devicePixelRatio||1,2);if(wc.width!==Math.round(w*d)||wc.height!==Math.round(h*d)){wc.width=Math.round(w*d);wc.height=Math.round(h*d)}
-  wg.setTransform(d,0,0,d,0,0);wg.clearRect(0,0,w,h);wg.globalAlpha=handAngle()!==null||carHold>0?.95:.55;wheel(wg,w/2,h*.77,Math.min(w*.24,h*.15),carA);wg.globalAlpha=1}
+  wg.setTransform(d,0,0,d,0,0);wg.clearRect(0,0,w,h);wg.globalAlpha=handAngle()!==null||carHold>0?.95:.55;if(loc2){wg.font='800 18px sans-serif';wg.textAlign='center';wg.fillStyle='#17132e';[[carA,carRank,carD],[p2c.a,p2c.rank,p2c.d]].forEach(([ang,rk,d],i)=>{const x=w*(i?.75:.25),r=Math.min(w*.13,h*.13);wheel(wg,x,h*.77,r,ang);wg.fillText((i+1)+'. oyuncu · '+rk+'. sıra · '+Math.max(0,Math.ceil(CL-d))+' m',x,h*.77-r*1.35)});wg.fillRect(w/2-2,0,4,h)}
+  else wheel(wg,w/2,h*.77,Math.min(w*.24,h*.15),carA);wg.globalAlpha=1}
 function setSport(sp){
+  end2();
   sport=sp;const run=sp==='run',lk=sp==='leak',car=sp==='car';
   carG.visible=car;me.g.visible=!car;scene.fog.near=car?26:16;scene.fog.far=car?60:32;
   tableObjs.forEach(o=>o.visible=sp==='pp');floor.visible=sp==='pp';runG.visible=run;leakG.visible=lk;opp.g.visible=!lk&&!car;opp.g.rotation.y=run?Math.PI:0;
